@@ -545,7 +545,7 @@ MAIN CONTENT
 
 <div class="industry-card-view" aria-live="polite">
 <?php foreach ($industries as $industry): ?>
-    <article class="equipment-card" data-href="view.php?id=<?= (int)$industry['id'] ?>">
+    <article class="equipment-card position-relative">
         <div class="equipment-card-photo">
         <?php if (!empty($industry['photo_filename'])): ?>
             <img src="../uploads/<?= htmlspecialchars($industry['photo_filename']) ?>" alt="<?= htmlspecialchars($industry['industry_name']) ?>">
@@ -553,10 +553,10 @@ MAIN CONTENT
         </div>
         <div class="equipment-card-body">
             <div class="equipment-card-topline"><span><?= htmlspecialchars($industry['industry_type'] ?: 'Industry') ?></span><span class="badge <?= (int)($industry['active'] ?? 1) === 1 ? 'bg-success' : 'bg-secondary' ?>"><?= (int)($industry['active'] ?? 1) === 1 ? 'Active' : 'Inactive' ?></span></div>
-            <h2><?= htmlspecialchars($industry['industry_name']) ?></h2>
+            <h2><a class="stretched-link text-reset text-decoration-none" href="view.php?id=<?= (int)$industry['id'] ?>"><?= htmlspecialchars($industry['industry_name']) ?></a></h2>
             <p class="equipment-card-note"><?= htmlspecialchars($industry['location'] ?: 'Location not set') ?></p>
             <dl><div><dt>Type</dt><dd><?= htmlspecialchars($industry['industry_type'] ?: 'Not set') ?></dd></div><div><dt>Capacity</dt><dd><?= htmlspecialchars($industry['track_capacity']) ?> cars</dd></div></dl>
-            <a href="edit.php?id=<?= (int)$industry['id'] ?>" class="btn btn-sm btn-outline-primary">Edit</a>
+            <a href="edit.php?id=<?= (int)$industry['id'] ?>" class="btn btn-sm btn-outline-primary position-relative" style="z-index: 2;">Edit</a>
         </div>
     </article>
 <?php endforeach; ?>
@@ -617,4 +617,5 @@ if (industrySelectAll) {
 </script>
 
 <?php include '../includes/footer.php'; ?>
+
 
