@@ -622,6 +622,8 @@ border:1px solid #ccc;
 border-radius:8px;
 padding:8px;">
 
+<div class="mt-2"><button type="button" class="btn btn-outline-primary" id="editIndustryPhoto" disabled>Edit Photo</button></div>
+
 </div>
 
 </div>
@@ -647,11 +649,34 @@ Cancel
 
 <script>
 
+let industryPhotoEditor = null;
+let industryPhotoData = '';
+const industryPhotoInput = document.getElementById('photo');
+const editIndustryPhoto = document.getElementById('editIndustryPhoto');
+editIndustryPhoto.addEventListener('click', function() {
+    if (!industryPhotoData) return;
+    industryPhotoEditor = window.open('../photo_editor/edit.php?type=industry_draft', 'industryPhotoEditor');
+    if (!industryPhotoEditor) alert('Please allow pop-ups to edit the photo.');
+});
+window.addEventListener('message', function(event) {
+    if (event.origin !== window.location.origin || event.source !== industryPhotoEditor || !event.data) return;
+    if (event.data.type === 'industry-photo-ready') {
+        industryPhotoEditor.postMessage({type: 'industry-photo-source', image: industryPhotoData}, window.location.origin);
+    } else if (event.data.type === 'industry-photo-edited' && event.data.blob instanceof Blob) {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([event.data.blob], event.data.filename || 'industry-photo.png', {type: event.data.blob.type}));
+        industryPhotoInput.files = transfer.files;
+        industryPhotoInput.dispatchEvent(new Event('change'));
+    }
+});
+
 document.getElementById('photo').addEventListener('change', function () {
 
     const file = this.files[0];
 
     if (!file) {
+        industryPhotoData = '';
+        editIndustryPhoto.disabled = true;
         return;
     }
 
@@ -663,6 +688,8 @@ document.getElementById('photo').addEventListener('change', function () {
             document.getElementById('previewImage');
 
         preview.src = e.target.result;
+        industryPhotoData = e.target.result;
+        editIndustryPhoto.disabled = false;
 
         preview.style.display = 'block';
 
@@ -675,3 +702,4 @@ document.getElementById('photo').addEventListener('change', function () {
 </script>
 
 <?php include '../includes/footer.php'; ?>
+
