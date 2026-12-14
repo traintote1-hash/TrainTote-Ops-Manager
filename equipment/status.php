@@ -1197,7 +1197,7 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
 $isReady = (int)$car['active'] === 1 && !empty($car['current_industry_id']) && trim($car['operations_service'] ?? '') !== '';
 $isLocomotive = ttIsLocomotive($car);
 ?>
-    <article class="equipment-card" data-status-card="<?= (int)$car['id'] ?>">
+    <article class="equipment-card position-relative" data-status-card="<?= (int)$car['id'] ?>">
         <div class="equipment-card-photo">
         <?php if (!empty($car['photo_filename'])): ?>
             <img src="../uploads/<?= htmlspecialchars($car['photo_filename'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($car['car'] . ' car', ENT_QUOTES, 'UTF-8') ?>">
@@ -1220,10 +1220,10 @@ $isLocomotive = ttIsLocomotive($car);
         <span class="badge bg-secondary">Review</span>
                             <?php endif; ?>
             </div>
-            <h2><?= htmlspecialchars($car['car']) ?></h2>
+            <h2><a class="stretched-link text-reset text-decoration-none" href="view.php?id=<?= (int)$car['id'] ?>"><?= htmlspecialchars($car['car']) ?></a></h2>
             <p class="equipment-card-road"><?= htmlspecialchars($car['road_name'] ?: 'No road name') ?></p>
             <div class="equipment-card-badges"><span><?= htmlspecialchars($car['load_status'] ?: 'Load not set') ?></span><span><?= htmlspecialchars($car['operations_service'] ?: 'Service not set') ?></span></div>
-            <div class="status-card-fields">
+            <div class="status-card-fields position-relative" style="z-index: 2;">
                 <div class="status-card-field"><label for="status-card-selection-<?= (int)$car['id'] ?>">Select equipment</label><div data-status-slot="selection"></div></div>
                 <div class="status-card-field"><label for="status-card-active-<?= (int)$car['id'] ?>">Active</label><div data-status-slot="active"></div></div>
                 <div class="status-card-field"><label for="status-card-location-<?= (int)$car['id'] ?>">Location</label><div data-status-slot="location"></div></div>
@@ -1231,7 +1231,7 @@ $isLocomotive = ttIsLocomotive($car);
                 <div class="status-card-field"><label for="status-card-load-<?= (int)$car['id'] ?>">Load</label><div data-status-slot="load"></div></div>
                 <div class="status-card-field"><label for="status-card-service-<?= (int)$car['id'] ?>">Operations service</label><div data-status-slot="service"></div></div>
             </div>
-            <a href="view.php?id=<?= (int)$car['id'] ?>" class="btn btn-sm btn-outline-primary">View</a>
+            <a href="view.php?id=<?= (int)$car['id'] ?>" class="btn btn-sm btn-outline-primary position-relative" style="z-index: 2;">View</a>
         </div>
     </article>
 <?php endforeach; ?>
@@ -1305,4 +1305,5 @@ document.querySelectorAll('.status-service-select').forEach(function(select){
 </script>
 
 <?php include '../includes/footer.php'; ?>
+
 
