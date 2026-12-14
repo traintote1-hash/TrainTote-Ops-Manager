@@ -345,9 +345,9 @@ if ($type !== 'temp' && $type !== 'industry_draft') {
                 <button type="button" class="btn btn-outline-secondary" id="gridToggleBtn">Grid On</button>
             </div>
             <label for="cropMode">Crop shape</label>
-            <select id="cropMode" class="form-select"><option value="rectangle">Rectangle</option><option value="freehand">Freehand outline</option></select>
+            <select id="cropMode" class="form-select"><option value="rectangle">Rectangle</option><option value="freehand">Point-by-point outline</option></select>
             <button type="button" class="btn btn-outline-primary mt-2" id="previewCropBtn">Preview Crop</button>
-            <p class="photo-editor-note">For a straight segment, hold Shift while dragging the freehand outline.</p>
+            <p class="photo-editor-note">Click or tap each corner. Click the first point again to close the outline; use Full Image to start over.</p>
             <div id="cropPreview" hidden><img id="cropPreviewImage" alt="Crop preview" style="max-width:100%;max-height:300px"><button type="button" class="btn btn-outline-secondary" id="closeCropPreview">Close Preview</button></div>
 
             <p class="photo-editor-note" id="cropHelpText">Drag on the image to set the crop area.</p>
@@ -480,11 +480,10 @@ let cropDragMoved = false;
 let gridEnabled = true;
 let currentDisplayScale = 1;
 let freehandPoints = [];
-let drawingFreehand = false;
+let polygonClosed = false;
 let placingText = false;
 let captions = [];
 let movingText = false;
-let straightAnchor = null;
 const cropMode = document.getElementById('cropMode');
 const textSelection = document.getElementById('textSelection');
 
@@ -648,7 +647,7 @@ function updateCropHelp() {
     }
     else {
         canvas.classList.remove('is-crop-locked');
-        cropHelpText.textContent = 'Drag on the image to set the crop area.';
+        cropHelpText.textContent = cropMode.value === 'freehand' ? 'Click each corner, then click the first point to close the outline.' : 'Drag on the image to set the crop area.';
     }
 }
 
@@ -687,13 +686,15 @@ function renderEditor(resetCrop) {
     if (cropMode.value === 'freehand' && freehandPoints.length) {
         context.save(); context.strokeStyle = '#2E8B57'; context.lineWidth = 2; context.beginPath();
         freehandPoints.forEach(function(p, i) { if (i) context.lineTo(p.x * canvas.width, p.y * canvas.height); else context.moveTo(p.x * canvas.width, p.y * canvas.height); });
-        if (!drawingFreehand && freehandPoints.length > 2) context.closePath();
+        if (polygonClosed) context.closePath();
         context.stroke(); context.restore();
+        const start = freehandPoints[0]; context.save(); context.fillStyle = '#2E8B57'; context.beginPath(); context.arc(start.x * canvas.width, start.y * canvas.height, 6, 0, Math.PI * 2); context.fill(); context.restore();
     } else if (cropMode.value === 'rectangle') drawCropOverlay();
     updateCropHelp();
 }
 
 function setRotation(angle) {
+    if (normalizeAngle(angle) !== rotationAngle) { freehandPoints = []; polygonClosed = false; }
     rotationAngle = normalizeAngle(angle);
     rotationSlider.value = rotationAngle;
     rotationValue.innerHTML = rotationAngle + '&deg;';
@@ -816,7 +817,7 @@ function buildEditedOutputCanvas(useCrop) {
     const outputCanvas = document.createElement('canvas');
     const outputContext = outputCanvas.getContext('2d');
 
-    if (useCrop && cropMode.value === 'freehand' && freehandPoints.length > 2) {
+    if (useCrop && cropMode.value === 'freehand' && polygonClosed && freehandPoints.length > 2) {
         const xs = freehandPoints.map(p => p.x * rotatedCanvas.width);
         const ys = freehandPoints.map(p => p.y * rotatedCanvas.height);
         const left = Math.floor(Math.min(...xs)), top = Math.floor(Math.min(...ys));
@@ -930,6 +931,7 @@ document.getElementById('lockRotationBtn').addEventListener('click', lockRotatio
 
 document.getElementById('resetCropBtn').addEventListener('click', function() {
     freehandPoints = [];
+    polygonClosed = false;
     resetCropToFullImage();
     renderEditor(false);
     setStatus('Crop reset to full image.');
@@ -942,7 +944,7 @@ gridToggleBtn.addEventListener('click', function() {
 });
 
 document.getElementById('restoreOriginalBtn').addEventListener('click', function() {
-    captions = []; freehandPoints = []; movingText = false; refreshTextSelection(); document.getElementById('backgroundEnabled').checked = false;
+    captions = []; freehandPoints = []; polygonClosed = false; movingText = false; refreshTextSelection(); document.getElementById('backgroundEnabled').checked = false;
     loadSource(originalImage, 'Original photo restored in the editor. Save to make it permanent.');
 });
 
@@ -963,25 +965,27 @@ function startCropDrag(event, pointerId) {
         return;
     }
 
+    if (cropMode.value === 'freehand') {
+        if (polygonClosed) { setStatus('Outline complete. Select Full Image to start over.'); return; }
+        const p = getCanvasPoint(event), bounds = canvas.getBoundingClientRect();
+        const first = freehandPoints[0];
+        const close = first && freehandPoints.length >= 3 && Math.hypot((p.x / canvas.width - first.x) * bounds.width, (p.y / canvas.height - first.y) * bounds.height) <= 15;
+        if (close) { polygonClosed = true; setStatus('Outline complete. Preview Crop or Save Changes.'); }
+        else { freehandPoints.push({x: p.x / canvas.width, y: p.y / canvas.height}); setStatus('Point added. Click the starting point to finish.'); }
+        renderEditor(false);
+        return;
+    }
+
     isDraggingCrop = true;
     activeCropPointer = pointerId;
     cropBeforeDrag = cropRect ? { ...cropRect } : null;
     cropDragMoved = false;
     dragStart = getCanvasPoint(event);
-    if (cropMode.value === 'freehand') { drawingFreehand = true; straightAnchor = null; freehandPoints = [{x: dragStart.x / canvas.width, y: dragStart.y / canvas.height}]; }
 }
 
 function moveCropDrag(event, pointerId) {
     if (!isDraggingCrop || pointerId !== activeCropPointer) return;
     const point = getCanvasPoint(event);
-    if (drawingFreehand) {
-        const next = {x: point.x / canvas.width, y: point.y / canvas.height};
-        if (event.shiftKey) {
-            if (straightAnchor === null) { straightAnchor = freehandPoints.length; freehandPoints.push(next); }
-            else freehandPoints[straightAnchor] = next;
-        } else { straightAnchor = null; freehandPoints.push(next); }
-        cropDragMoved = true; renderEditor(false); return;
-    }
     const bounds = canvas.getBoundingClientRect();
     // Require a meaningful rectangle in screen pixels before changing the crop.
     if (Math.abs(point.x - dragStart.x) * bounds.width / canvas.width >= 6 &&
@@ -994,7 +998,6 @@ function moveCropDrag(event, pointerId) {
 function finishCropDrag(pointerId, cancelled) {
     if (!isDraggingCrop || pointerId !== activeCropPointer) return;
     const changed = cropDragMoved && !cancelled;
-    if (drawingFreehand) { if (cancelled || freehandPoints.length < 3) freehandPoints = []; drawingFreehand = false; }
     if (!changed) cropRect = cropBeforeDrag;
     isDraggingCrop = false;
     activeCropPointer = null;
@@ -1004,14 +1007,14 @@ function finishCropDrag(pointerId, cancelled) {
     if (changed) setStatus('Crop area updated. Save Changes to keep it.');
 }
 
-cropMode.addEventListener('change', function() { freehandPoints = []; renderEditor(false); });
+cropMode.addEventListener('change', function() { freehandPoints = []; polygonClosed = false; renderEditor(false); });
 document.getElementById('placeTextBtn').addEventListener('click', function() { if (!document.getElementById('captionText').value.trim()) { setStatus('Enter text first.'); return; } placingText = true; setStatus('Click or tap the image to place the text.'); });
 document.getElementById('clearTextBtn').addEventListener('click', function() { captions = []; placingText = false; movingText = false; refreshTextSelection(); renderEditor(false); });
 textSelection.addEventListener('change', function() { const i = selectedTextIndex(); if (i < 0) return; document.getElementById('captionText').value = captions[i].text; document.getElementById('captionSize').value = Math.round(captions[i].size * canvas.width); document.getElementById('captionColor').value = captions[i].color; });
 document.getElementById('moveTextBtn').addEventListener('click', function() { if (selectedTextIndex() < 0) { setStatus('Select text first.'); return; } placingText = false; movingText = true; setStatus('Click or tap the new position for the selected text.'); });
 document.getElementById('updateTextBtn').addEventListener('click', function() { const i = selectedTextIndex(), value = document.getElementById('captionText').value.trim(); if (i < 0 || !value) { setStatus('Select text and enter its new content.'); return; } captions[i].text = value; captions[i].color = document.getElementById('captionColor').value; captions[i].size = Math.max(8, Math.min(200, Number(document.getElementById('captionSize').value) || 32)) / canvas.width; refreshTextSelection(i); renderEditor(false); setStatus('Text updated.'); });
 document.getElementById('deleteTextBtn').addEventListener('click', function() { const i = selectedTextIndex(); if (i < 0) { setStatus('Select text first.'); return; } captions.splice(i, 1); movingText = false; refreshTextSelection(); renderEditor(false); setStatus('Text removed.'); });
-document.getElementById('previewCropBtn').addEventListener('click', async function() { try { if (cropMode.value === 'freehand' && freehandPoints.length < 3) { setStatus('Draw a freehand outline first.'); return; } document.getElementById('cropPreviewImage').src = await exportEditedImage(true); document.getElementById('cropPreview').hidden = false; } catch (error) { setStatus('Unable to preview crop.'); } });
+document.getElementById('previewCropBtn').addEventListener('click', async function() { try { if (cropMode.value === 'freehand' && !polygonClosed) { setStatus('Click the first point to finish the outline before previewing.'); return; } document.getElementById('cropPreviewImage').src = await exportEditedImage(true); document.getElementById('cropPreview').hidden = false; } catch (error) { setStatus('Unable to preview crop.'); } });
 document.getElementById('closeCropPreview').addEventListener('click', function() { document.getElementById('cropPreview').hidden = true; });
 ['backgroundEnabled', 'backgroundColor'].forEach(function(id) { document.getElementById(id).addEventListener('input', function() { renderEditor(false); }); });
 
@@ -1079,6 +1082,7 @@ document
 .getElementById('saveForm')
 .addEventListener('submit', async function(e) {
     e.preventDefault();
+    if (cropMode.value === 'freehand' && !polygonClosed) { setStatus('Click the first point to finish the outline before saving.'); return; }
     showOverlay();
 
     try {
@@ -1156,6 +1160,7 @@ function resizeDataUrlForBackgroundRemoval(dataUrl, maxWidth, maxHeight, quality
 document
 .getElementById('removeBgBtn')
 .addEventListener('click', async function() {
+    if (cropMode.value === 'freehand' && !polygonClosed) { setStatus('Click the first point to finish the outline before removing the background.'); return; }
     if (captions.length) {
         setStatus('Remove the background before adding text. Clear text to continue.');
         return;
@@ -1239,6 +1244,7 @@ if (recordType === 'industry_draft') {
 </script>
 
 <?php include '../includes/footer.php'; ?>
+
 
 
 
