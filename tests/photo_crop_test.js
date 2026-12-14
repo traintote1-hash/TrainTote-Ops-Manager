@@ -81,6 +81,19 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
 }
 
 const legacy = editor(false);
+const polygon = editor(true);
+polygon.elements.get('cropMode').value = 'freehand';
+for (const [x, y] of [[30,40], [130,40], [130,140]]) {
+    polygon.send(polygon.canvas, 'pointerdown', {clientX:x, clientY:y});
+    polygon.send(polygon.canvas, 'pointerup', {clientX:x, clientY:y});
+}
+assert.equal(polygon.value('freehandPoints.length'), 3, 'Each click adds one point');
+assert.equal(polygon.value('polygonClosed'), false, 'Releasing the pointer does not close the outline');
+polygon.send(polygon.canvas, 'pointerdown', {clientX:30, clientY:40});
+assert.equal(polygon.value('polygonClosed'), true, 'Clicking the first point closes the outline');
+assert.equal(polygon.value('freehandPoints.length'), 3, 'Closing does not add a duplicate point');
+polygon.send(polygon.canvas, 'pointerdown', {clientX:70, clientY:70});
+assert.equal(polygon.value('freehandPoints.length'), 3, 'A closed outline cannot be changed accidentally');
 const touch = (x, y) => ({ identifier: 7, clientX: x, clientY: y });
 legacy.send(legacy.canvas, 'touchstart', { touches: [touch(30, 40)], changedTouches: [touch(30, 40)] });
 const move = legacy.send(legacy.canvas, 'touchmove', { changedTouches: [touch(130, 140)] });
@@ -91,3 +104,4 @@ legacy.send(legacy.canvas, 'mousedown');
 legacy.send(legacy.win, 'mouseup', { clientX: 100, clientY: 100 });
 assert.deepEqual(legacy.value('cropRect'), { x: 20, y: 20, width: 70, height: 60 }, 'Legacy desktop mouse still works');
 console.log('Photo crop interaction tests passed (7 viewport widths, pointer, touch, mouse, cancellation, resize, rotation lock).');
+
