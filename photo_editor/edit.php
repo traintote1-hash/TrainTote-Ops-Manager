@@ -799,10 +799,10 @@ function buildEditedOutputCanvas(useCrop) {
         const left = Math.floor(Math.min(...xs)), top = Math.floor(Math.min(...ys));
         outputCanvas.width = Math.max(1, Math.ceil(Math.max(...xs)) - left);
         outputCanvas.height = Math.max(1, Math.ceil(Math.max(...ys)) - top);
+        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
         outputContext.beginPath();
         freehandPoints.forEach(function(p, i) { const x = p.x * rotatedCanvas.width - left, y = p.y * rotatedCanvas.height - top; if (i) outputContext.lineTo(x, y); else outputContext.moveTo(x, y); });
         outputContext.closePath(); outputContext.clip();
-        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
         outputContext.drawImage(rotatedCanvas, -left, -top);
         outputContext.save(); outputContext.translate(-left, -top); paintExtras(outputContext, rotatedCanvas.width, rotatedCanvas.height); outputContext.restore();
     } else if (useCrop && cropRect && cropMode.value === 'rectangle') {
@@ -1115,6 +1115,10 @@ function resizeDataUrlForBackgroundRemoval(dataUrl, maxWidth, maxHeight, quality
 document
 .getElementById('removeBgBtn')
 .addEventListener('click', async function() {
+    if (captions.length) {
+        setStatus('Remove the background before adding text. Clear text to continue.');
+        return;
+    }
     showOverlay();
     this.disabled = true;
 
