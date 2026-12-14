@@ -347,6 +347,7 @@ if ($type !== 'temp' && $type !== 'industry_draft') {
             <label for="cropMode">Crop shape</label>
             <select id="cropMode" class="form-select"><option value="rectangle">Rectangle</option><option value="freehand">Point-by-point outline</option></select>
             <button type="button" class="btn btn-outline-primary mt-2" id="previewCropBtn">Preview Crop</button>
+            <button type="button" class="btn btn-outline-secondary mt-2" id="resetOutlineBtn">Reset</button>
             <p class="photo-editor-note">Click or tap each corner. Click the first point again to close the outline; use Full Image to start over.</p>
             <div id="cropPreview" hidden><img id="cropPreviewImage" alt="Crop preview" style="max-width:100%;max-height:300px"><button type="button" class="btn btn-outline-secondary" id="closeCropPreview">Close Preview</button></div>
 
@@ -932,9 +933,14 @@ document.getElementById('lockRotationBtn').addEventListener('click', lockRotatio
 document.getElementById('resetCropBtn').addEventListener('click', function() {
     freehandPoints = [];
     polygonClosed = false;
+    document.getElementById('cropPreview').hidden = true;
     resetCropToFullImage();
     renderEditor(false);
     setStatus('Crop reset to full image.');
+});
+
+document.getElementById('resetOutlineBtn').addEventListener('click', function() {
+    document.getElementById('resetCropBtn').click();
 });
 
 gridToggleBtn.addEventListener('click', function() {
