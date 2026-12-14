@@ -685,6 +685,11 @@ src="../uploads/<?php echo htmlspecialchars($industry['photo_filename']); ?>?v=<
 class="img-fluid rounded border"
 style="max-height:250px; max-width:400px;">
 
+<div class="mt-2">
+<a class="btn btn-outline-primary" href="../photo_editor/edit.php?type=industry&amp;id=<?php echo (int)$industry['id']; ?>" target="_blank" rel="noopener">Edit Photo</a>
+<small class="d-block text-muted">Opens in a new tab so your industry form stays open. Refresh the page after saving the photo.</small>
+</div>
+
 </div>
 
 <?php endif; ?>
@@ -897,3 +902,4 @@ document.getElementById('photo').addEventListener('change', function () {
 </script>
 
 <?php include '../includes/footer.php'; ?>
+

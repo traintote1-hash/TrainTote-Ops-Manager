@@ -13,11 +13,16 @@ $type = $_GET['type'] ?? '';
 $id = (int)($_GET['id'] ?? 0);
 $returnUrl = '';
 
-if (!in_array($type, ['equipment', 'industry', 'temp'], true)) {
+if (!in_array($type, ['equipment', 'industry', 'temp', 'industry_draft'], true)) {
     die('Invalid request.');
 }
 
-if ($type === 'temp') {
+if ($type === 'industry_draft') {
+    $title = 'New Industry Photo';
+    $returnUrl = '../industries/add.php';
+    $imageUrl = '';
+}
+elseif ($type === 'temp') {
     $tempPhoto = $_SESSION['ai_photo'] ?? '';
     $safeTempPhoto = basename($tempPhoto);
 
@@ -101,7 +106,7 @@ else {
 
 }
 
-if ($type !== 'temp') {
+if ($type !== 'temp' && $type !== 'industry_draft') {
     if (empty($record['photo_filename'])) {
         die('No photo found.');
     }
@@ -442,7 +447,7 @@ Please wait...
 
 <script>
 
-const originalImage = <?php echo json_encode($imageUrl); ?>;
+let originalImage = <?php echo json_encode($imageUrl); ?>;
 const recordType = <?php echo json_encode($type); ?>;
 const recordId = <?php echo (int)$id; ?>;
 const canvas = document.getElementById('photoCanvas');
@@ -794,10 +799,10 @@ function buildEditedOutputCanvas(useCrop) {
         const left = Math.floor(Math.min(...xs)), top = Math.floor(Math.min(...ys));
         outputCanvas.width = Math.max(1, Math.ceil(Math.max(...xs)) - left);
         outputCanvas.height = Math.max(1, Math.ceil(Math.max(...ys)) - top);
+        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
         outputContext.beginPath();
         freehandPoints.forEach(function(p, i) { const x = p.x * rotatedCanvas.width - left, y = p.y * rotatedCanvas.height - top; if (i) outputContext.lineTo(x, y); else outputContext.moveTo(x, y); });
         outputContext.closePath(); outputContext.clip();
-        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
         outputContext.drawImage(rotatedCanvas, -left, -top);
         outputContext.save(); outputContext.translate(-left, -top); paintExtras(outputContext, rotatedCanvas.width, rotatedCanvas.height); outputContext.restore();
     } else if (useCrop && cropRect && cropMode.value === 'rectangle') {
@@ -1037,6 +1042,13 @@ document
 
     try {
         const exportResult = await exportEditedBlob(true);
+        if (recordType === 'industry_draft') {
+            if (!window.opener || window.opener.closed) throw new Error('The Add Industry page is no longer open.');
+            window.opener.postMessage({type: 'industry-photo-edited', blob: exportResult.blob, filename: exportResult.filename}, window.location.origin);
+            window.close();
+            hideOverlay();
+            return;
+        }
         const formData = new FormData();
 
         formData.append('action', 'save_image');
@@ -1103,6 +1115,10 @@ function resizeDataUrlForBackgroundRemoval(dataUrl, maxWidth, maxHeight, quality
 document
 .getElementById('removeBgBtn')
 .addEventListener('click', async function() {
+    if (captions.length) {
+        setStatus('Remove the background before adding text. Clear text to continue.');
+        return;
+    }
     showOverlay();
     this.disabled = true;
 
@@ -1167,9 +1183,20 @@ document
     }
 });
 
-loadSource(currentImage, 'Photo loaded.');
+if (recordType === 'industry_draft') {
+    window.addEventListener('message', function(event) {
+        if (event.origin !== window.location.origin || event.source !== window.opener || !event.data || event.data.type !== 'industry-photo-source' || typeof event.data.image !== 'string' || !event.data.image.startsWith('data:image/')) return;
+        originalImage = event.data.image;
+        loadSource(event.data.image, 'Photo loaded.');
+    });
+    if (window.opener) window.opener.postMessage({type: 'industry-photo-ready'}, window.location.origin);
+    else setStatus('Open this editor from the Add Industry page.');
+} else {
+    loadSource(currentImage, 'Photo loaded.');
+}
 
 </script>
 
 <?php include '../includes/footer.php'; ?>
+
 
