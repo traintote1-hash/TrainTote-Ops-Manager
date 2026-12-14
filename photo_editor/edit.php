@@ -339,8 +339,26 @@ if ($type !== 'temp') {
                 <button type="button" class="btn btn-outline-secondary" id="resetCropBtn">Full Image</button>
                 <button type="button" class="btn btn-outline-secondary" id="gridToggleBtn">Grid On</button>
             </div>
+            <label for="cropMode">Crop shape</label>
+            <select id="cropMode" class="form-select"><option value="rectangle">Rectangle</option><option value="freehand">Freehand outline</option></select>
 
             <p class="photo-editor-note" id="cropHelpText">Drag on the image to set the crop area.</p>
+        </section>
+
+        <section class="photo-control-card">
+            <h2>Text and Background</h2>
+            <label for="captionText">Text</label>
+            <input id="captionText" class="form-control" maxlength="200" placeholder="Enter text">
+            <label for="captionSize">Text size</label>
+            <input id="captionSize" class="form-control" type="number" min="8" max="200" value="32">
+            <label for="captionColor">Text color</label>
+            <input id="captionColor" type="color" value="#ffffff">
+            <button type="button" class="btn btn-outline-primary" id="placeTextBtn">Place text on image</button>
+            <button type="button" class="btn btn-outline-secondary" id="clearTextBtn">Clear text</button>
+            <hr>
+            <label><input id="backgroundEnabled" type="checkbox"> Fill transparent background</label>
+            <input id="backgroundColor" type="color" value="#ffffff" aria-label="Background color">
+            <p class="photo-editor-note">Remove the background or use freehand crop to reveal the chosen color.</p>
         </section>
 
         <section class="photo-control-card">
@@ -448,6 +466,20 @@ let cropBeforeDrag = null;
 let cropDragMoved = false;
 let gridEnabled = true;
 let currentDisplayScale = 1;
+let freehandPoints = [];
+let drawingFreehand = false;
+let placingText = false;
+let captions = [];
+const cropMode = document.getElementById('cropMode');
+
+function paintExtras(ctx, width, height) {
+    captions.forEach(function(item) {
+        ctx.fillStyle = item.color;
+        ctx.font = Math.max(1, item.size * width) + 'px sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.fillText(item.text, item.x * width, item.y * height);
+    });
+}
 
 function setStatus(message) {
     statusBox.textContent = message || '';
@@ -605,7 +637,12 @@ function renderEditor(resetCrop) {
     canvas.height = Math.max(1, Math.round(rotatedCanvas.height * currentDisplayScale));
 
     context.clearRect(0, 0, canvas.width, canvas.height);
+    if (document.getElementById('backgroundEnabled').checked) {
+        context.fillStyle = document.getElementById('backgroundColor').value;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     context.drawImage(rotatedCanvas, 0, 0, canvas.width, canvas.height);
+    paintExtras(context, canvas.width, canvas.height);
 
     if (resetCrop || !cropRect) {
         resetCropToFullImage();
@@ -619,7 +656,12 @@ function renderEditor(resetCrop) {
         };
     }
 
-    drawCropOverlay();
+    if (cropMode.value === 'freehand' && freehandPoints.length) {
+        context.save(); context.strokeStyle = '#2E8B57'; context.lineWidth = 2; context.beginPath();
+        freehandPoints.forEach(function(p, i) { if (i) context.lineTo(p.x * canvas.width, p.y * canvas.height); else context.moveTo(p.x * canvas.width, p.y * canvas.height); });
+        if (!drawingFreehand && freehandPoints.length > 2) context.closePath();
+        context.stroke(); context.restore();
+    } else if (cropMode.value === 'rectangle') drawCropOverlay();
     updateCropHelp();
 }
 
@@ -746,7 +788,19 @@ function buildEditedOutputCanvas(useCrop) {
     const outputCanvas = document.createElement('canvas');
     const outputContext = outputCanvas.getContext('2d');
 
-    if (useCrop && cropRect) {
+    if (useCrop && cropMode.value === 'freehand' && freehandPoints.length > 2) {
+        const xs = freehandPoints.map(p => p.x * rotatedCanvas.width);
+        const ys = freehandPoints.map(p => p.y * rotatedCanvas.height);
+        const left = Math.floor(Math.min(...xs)), top = Math.floor(Math.min(...ys));
+        outputCanvas.width = Math.max(1, Math.ceil(Math.max(...xs)) - left);
+        outputCanvas.height = Math.max(1, Math.ceil(Math.max(...ys)) - top);
+        outputContext.beginPath();
+        freehandPoints.forEach(function(p, i) { const x = p.x * rotatedCanvas.width - left, y = p.y * rotatedCanvas.height - top; if (i) outputContext.lineTo(x, y); else outputContext.moveTo(x, y); });
+        outputContext.closePath(); outputContext.clip();
+        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
+        outputContext.drawImage(rotatedCanvas, -left, -top);
+        outputContext.save(); outputContext.translate(-left, -top); paintExtras(outputContext, rotatedCanvas.width, rotatedCanvas.height); outputContext.restore();
+    } else if (useCrop && cropRect && cropMode.value === 'rectangle') {
         const sourceScaleX = rotatedCanvas.width / canvas.width;
         const sourceScaleY = rotatedCanvas.height / canvas.height;
         const sx = Math.max(0, Math.round(cropRect.x * sourceScaleX));
@@ -756,12 +810,15 @@ function buildEditedOutputCanvas(useCrop) {
 
         outputCanvas.width = Math.max(1, sw);
         outputCanvas.height = Math.max(1, sh);
+        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
         outputContext.drawImage(rotatedCanvas, sx, sy, sw, sh, 0, 0, outputCanvas.width, outputCanvas.height);
+        outputContext.save(); outputContext.translate(-sx, -sy); paintExtras(outputContext, rotatedCanvas.width, rotatedCanvas.height); outputContext.restore();
     }
     else {
         outputCanvas.width = rotatedCanvas.width;
         outputCanvas.height = rotatedCanvas.height;
-        outputContext.drawImage(rotatedCanvas, 0, 0);
+        if (document.getElementById('backgroundEnabled').checked) { outputContext.fillStyle = document.getElementById('backgroundColor').value; outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height); }
+        outputContext.drawImage(rotatedCanvas, 0, 0); paintExtras(outputContext, rotatedCanvas.width, rotatedCanvas.height);
     }
 
     return limitOutputSize(outputCanvas);
@@ -844,6 +901,7 @@ document.querySelectorAll('[data-rotate]').forEach(function(button) {
 document.getElementById('lockRotationBtn').addEventListener('click', lockRotationForCrop);
 
 document.getElementById('resetCropBtn').addEventListener('click', function() {
+    freehandPoints = [];
     resetCropToFullImage();
     renderEditor(false);
     setStatus('Crop reset to full image.');
@@ -856,11 +914,17 @@ gridToggleBtn.addEventListener('click', function() {
 });
 
 document.getElementById('restoreOriginalBtn').addEventListener('click', function() {
+    captions = []; freehandPoints = []; document.getElementById('backgroundEnabled').checked = false;
     loadSource(originalImage, 'Original photo restored in the editor. Save to make it permanent.');
 });
 
 function startCropDrag(event, pointerId) {
     if (!sourceImage || isDraggingCrop) return;
+    if (placingText) {
+        const p = getCanvasPoint(event), input = document.getElementById('captionText');
+        if (input.value.trim()) captions.push({text: input.value.trim(), x: p.x / canvas.width, y: p.y / canvas.height, size: Math.max(8, Math.min(200, Number(document.getElementById('captionSize').value) || 32)) / canvas.width, color: document.getElementById('captionColor').value});
+        placingText = false; renderEditor(false); setStatus('Text placed. Save Changes to keep it.'); return;
+    }
     if (rotationAngle !== 0) {
         setStatus('Lock rotation before cropping a rotated image.');
         return;
@@ -871,11 +935,13 @@ function startCropDrag(event, pointerId) {
     cropBeforeDrag = cropRect ? { ...cropRect } : null;
     cropDragMoved = false;
     dragStart = getCanvasPoint(event);
+    if (cropMode.value === 'freehand') { drawingFreehand = true; freehandPoints = [{x: dragStart.x / canvas.width, y: dragStart.y / canvas.height}]; }
 }
 
 function moveCropDrag(event, pointerId) {
     if (!isDraggingCrop || pointerId !== activeCropPointer) return;
     const point = getCanvasPoint(event);
+    if (drawingFreehand) { freehandPoints.push({x: point.x / canvas.width, y: point.y / canvas.height}); cropDragMoved = true; renderEditor(false); return; }
     const bounds = canvas.getBoundingClientRect();
     // Require a meaningful rectangle in screen pixels before changing the crop.
     if (Math.abs(point.x - dragStart.x) * bounds.width / canvas.width >= 6 &&
@@ -888,6 +954,7 @@ function moveCropDrag(event, pointerId) {
 function finishCropDrag(pointerId, cancelled) {
     if (!isDraggingCrop || pointerId !== activeCropPointer) return;
     const changed = cropDragMoved && !cancelled;
+    if (drawingFreehand) { if (cancelled || freehandPoints.length < 3) freehandPoints = []; drawingFreehand = false; }
     if (!changed) cropRect = cropBeforeDrag;
     isDraggingCrop = false;
     activeCropPointer = null;
@@ -896,6 +963,11 @@ function finishCropDrag(pointerId, cancelled) {
     renderEditor(false);
     if (changed) setStatus('Crop area updated. Save Changes to keep it.');
 }
+
+cropMode.addEventListener('change', function() { freehandPoints = []; renderEditor(false); });
+document.getElementById('placeTextBtn').addEventListener('click', function() { if (!document.getElementById('captionText').value.trim()) { setStatus('Enter text first.'); return; } placingText = true; setStatus('Click or tap the image to place the text.'); });
+document.getElementById('clearTextBtn').addEventListener('click', function() { captions = []; placingText = false; renderEditor(false); });
+['backgroundEnabled', 'backgroundColor'].forEach(function(id) { document.getElementById(id).addEventListener('input', function() { renderEditor(false); }); });
 
 if (window.PointerEvent) {
     canvas.addEventListener('pointerdown', function(event) {
@@ -1100,3 +1172,4 @@ loadSource(currentImage, 'Photo loaded.');
 </script>
 
 <?php include '../includes/footer.php'; ?>
+
