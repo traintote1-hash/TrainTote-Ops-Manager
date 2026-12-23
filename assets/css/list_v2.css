@@ -574,3 +574,19 @@ SCROLLBAR
 .tt-view-button:hover { background: var(--tt-surface-alt, #f3f6fa); }
 .tt-view-button:focus-visible { outline: 2px solid var(--tt-text-muted, #64748b); outline-offset: 2px; }
 
+
+
+/* Keep the wide Car Status table scrollable without visiting its last row. */
+.tt-status-page .status-floating-scroll {
+    position: fixed;
+    bottom: 0;
+    z-index: 100;
+    height: 22px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background: var(--tt-surface, #fff);
+    border: 1px solid var(--tt-border, #d8dee6);
+    border-radius: 5px 5px 0 0;
+}
+.tt-status-page .status-floating-scroll[hidden] { display: none; }
+.tt-status-page .status-floating-scroll-width { height: 1px; }
