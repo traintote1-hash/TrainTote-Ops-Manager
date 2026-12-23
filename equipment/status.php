@@ -176,6 +176,10 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $serviceOption) {
 |--------------------------------------------------------------------------
 */
 
+if (empty($_SESSION['status_save_token'])) {
+    $_SESSION['status_save_token'] = bin2hex(random_bytes(32));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $returnQuery = str_replace(["\r", "\n"], '', $_POST['return_query'] ?? '');
     $returnUrl = 'status.php' . ($returnQuery !== '' ? '?' . $returnQuery : '') . '#status-board';
@@ -185,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $submittedAction = $_POST['bulk_action'] ?? '';
     }
 
-    if (!in_array($submittedAction, ['save_all', 'bulk_edit', 'set_active', 'set_inactive'], true)) {
+    if (!in_array($submittedAction, ['save_all', 'save_one', 'bulk_edit', 'set_active', 'set_inactive'], true)) {
         $_SESSION['status_message'] = 'Choose a bulk action before applying it.';
         $_SESSION['status_message_type'] = 'warning';
         header('Location: ' . $returnUrl);
@@ -262,6 +266,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $carRows = $_POST['cars'] ?? [];
+    if ($submittedAction === 'save_one') {
+        header('Content-Type: application/json; charset=utf-8');
+        $token = $_POST['status_save_token'] ?? '';
+        $id = filter_var($_POST['equipment_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!is_string($token) || !hash_equals($_SESSION['status_save_token'], $token) || !$id || !is_array($carRows) || !isset($carRows[$id]) || !is_array($carRows[$id])) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Invalid save request. Refresh the page and try again.']);
+            exit;
+        }
+        $ownerStmt = $pdo->prepare('SELECT id FROM equipment WHERE id = ? AND railroad_id = ?');
+        $ownerStmt->execute([$id, $railroad['id']]);
+        if (!$ownerStmt->fetchColumn()) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'error' => 'Equipment not found.']);
+            exit;
+        }
+        $industryId = $carRows[$id]['current_industry_id'] ?? '';
+        if ($industryId !== '') {
+            $industryStmt = $pdo->prepare('SELECT id FROM industries WHERE id = ? AND railroad_id = ?');
+            $industryStmt->execute([(int)$industryId, $railroad['id']]);
+            if (!$industryStmt->fetchColumn()) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Choose a valid location.']);
+                exit;
+            }
+        }
+        $carRows = [$id => $carRows[$id]];
+    }
     $updatedCount = 0;
 
     if (is_array($carRows) && !empty($carRows)) {
@@ -358,6 +390,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    }
+
+    if ($submittedAction === 'save_one') {
+        echo json_encode(['success' => true]);
+        exit;
     }
 
     $_SESSION['status_message'] = $updatedCount === 1
@@ -939,6 +976,7 @@ MAIN CONTENT
 </div>
 
 <form method="post" id="statusBulkForm">
+<input type="hidden" name="status_save_token" value="<?= htmlspecialchars($_SESSION['status_save_token'], ENT_QUOTES, 'UTF-8') ?>">
 <input type="hidden" name="return_query" value="<?= htmlspecialchars($returnQuery) ?>">
 
 <!-- TOP TOOLBAR -->
@@ -1172,6 +1210,8 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
 
 <td>
     <a href="view.php?id=<?= $equipmentId ?>" class="btn btn-sm btn-outline-secondary">View</a>
+    <button type="button" class="btn btn-sm btn-success status-save-one" data-save-id="<?= $equipmentId ?>" disabled>Save</button>
+    <span class="small" data-message-id="<?= $equipmentId ?>" role="status" aria-live="polite"></span>
 </td>
 
 </tr>
@@ -1232,6 +1272,8 @@ $isLocomotive = ttIsLocomotive($car);
                 <div class="status-card-field"><label for="status-card-service-<?= (int)$car['id'] ?>">Operations service</label><div data-status-slot="service"></div></div>
             </div>
             <a href="view.php?id=<?= (int)$car['id'] ?>" class="btn btn-sm btn-outline-primary position-relative" style="z-index: 2;">View</a>
+            <button type="button" class="btn btn-sm btn-success status-save-one position-relative" style="z-index: 2;" data-save-id="<?= (int)$car['id'] ?>" disabled>Save</button>
+            <span class="small position-relative" style="z-index: 2;" data-message-id="<?= (int)$car['id'] ?>" role="status" aria-live="polite"></span>
         </div>
     </article>
 <?php endforeach; ?>
@@ -1302,6 +1344,56 @@ document.querySelectorAll('.status-service-select').forEach(function(select){
     select.addEventListener('change', toggleCustomService);
     toggleCustomService();
 });
+</script>
+<script>
+(() => {
+    const form = document.getElementById('statusBulkForm');
+    const buttons = [...form.querySelectorAll('.status-save-one')];
+    const baseline = new Map();
+    const saving = new Set();
+    function fields(id) {
+        const prefix = 'cars[' + id + '][';
+        return [...form.elements].filter(el => el.name && el.name.startsWith(prefix) && !el.disabled);
+    }
+    function snapshot(id) { return fields(id).map(el => [el.name, el.value]); }
+    function signature(values) { return JSON.stringify(values); }
+    function refresh(id) {
+        const dirty = signature(snapshot(id)) !== baseline.get(id);
+        buttons.filter(button => button.dataset.saveId === id).forEach(button => { button.disabled = !dirty || saving.has(id); });
+    }
+    function message(id, value) {
+        form.querySelectorAll('[data-message-id]').forEach(el => { if (el.dataset.messageId === id) el.textContent = value; });
+    }
+    [...new Set(buttons.map(button => button.dataset.saveId))].forEach(id => baseline.set(id, signature(snapshot(id))));
+    function changed(event) {
+        const match = event.target.name && event.target.name.match(/^cars\[(\d+)\]\[/);
+        if (match && baseline.has(match[1])) { message(match[1], ''); refresh(match[1]); }
+    }
+    form.addEventListener('input', changed);
+    form.addEventListener('change', changed);
+    buttons.forEach(button => button.addEventListener('click', async () => {
+        const id = button.dataset.saveId;
+        if (saving.has(id)) return;
+        const values = snapshot(id);
+        const body = new FormData();
+        body.append('status_action', 'save_one');
+        body.append('equipment_id', id);
+        body.append('status_save_token', form.elements.status_save_token.value);
+        values.forEach(([name, value]) => body.append(name, value));
+        saving.add(id); refresh(id); message(id, 'Saving…');
+        try {
+            const response = await fetch(form.action || window.location.href, { method: 'POST', credentials: 'same-origin', body });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || 'Unable to save.');
+            baseline.set(id, signature(values));
+            message(id, 'Saved');
+        } catch (error) {
+            message(id, error.message || 'Unable to save. Try again.');
+        } finally {
+            saving.delete(id); refresh(id);
+        }
+    }));
+})();
 </script>
 
 <?php include '../includes/footer.php'; ?>
