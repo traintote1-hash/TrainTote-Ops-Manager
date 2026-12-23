@@ -23,3 +23,7 @@ The Repair Queue migration adds repair and dated repair-history tables. It impor
 The Fast Clock migration adds optional clock state directly to each operating session. Disabled sessions make no clock requests. Configured start time and ratio become read-only once the clock first starts, so completed Session History retains the values used during the event.
 
 The Dispatcher migration adds inheritable railroad/session enable flags, railroad-scoped dispatcher roles, and assignment-scoped notes, crew messages, and manual operating state. Assignment completion remains derived from the existing lifecycle; dispatcher updates never alter switch-list progress, exceptions, equipment locations, or session status.
+
+## Permanent locomotive consists
+
+After the persistent Operations migrations, apply `database/migrations/20261223_add_permanent_consists.sql` before deploying the corresponding PHP files. The migration creates the consist roster and assignment snapshots; it does not modify existing assignments. From Operations → Permanent Consists, create and order a group of active locomotives before assigning it in the session builder. A locomotive can belong to one consist, and a consist cannot be changed while any affected locomotive is assigned to unfinished work. Directions describe orientation and do not program DCC decoders.
