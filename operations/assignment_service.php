@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/consist_service.php';
+
 function ttAssignmentStartMethods(): array
 {
     return ['locomotives_only','coupled_selected','prepared_cut','manual','auto_build'];
@@ -74,6 +76,8 @@ function ttSwitchListIsApprovable(array $list,array $assignment,array $summary):
 
 function ttAssignmentNormalizeInput(PDO $pdo, int $railroadId, int $sessionId, array $input, ?int $assignmentId = null): array
 {
+    ttLockConsistRailroad($pdo,$railroadId);
+    [$locomotiveIds,$consistSnapshots]=ttExpandConsistLocomotives($pdo,$railroadId,$input);
     $jobId=(int)($input['job_template_id']??0);
     $stmt=$pdo->prepare('SELECT * FROM jobs WHERE id=? AND railroad_id=? AND active=1');$stmt->execute([$jobId,$railroadId]);$job=$stmt->fetch(PDO::FETCH_ASSOC);
     if(!$job)throw new RuntimeException('Choose an active Job Title.');
@@ -101,7 +105,7 @@ function ttAssignmentNormalizeInput(PDO $pdo, int $railroadId, int $sessionId, a
         'crew'=>$crewSummary,'engineer'=>$engineer,'conductor'=>$conductor,'brakemen'=>$brakemen,'predecessor'=>$predecessor?:null,
         'dependency'=>$dependency,'end_plan'=>$endPlan,'end_id'=>$endId?:null,'end_track'=>$endTrack,
         'notes'=>substr(trim((string)($input['notes']??'')),0,5000),
-        'locomotive_ids'=>array_values(array_unique(array_filter(array_map('intval',(array)($input['locomotive_ids']??[]))))),
+        'locomotive_ids'=>$locomotiveIds,'consist_snapshots'=>$consistSnapshots,
         'starting_car_ids'=>array_values(array_unique(array_filter(array_map('intval',(array)($input['starting_car_ids']??[])))))
     ];
 }
@@ -125,10 +129,26 @@ function ttGenerateAssignmentUnitId(PDO $pdo,int $railroadId,int $sessionId,stri
     throw new RuntimeException('Unable to generate a unique unit ID. Try creating the assignment again.');
 }
 
-function ttAssignmentReplaceLocomotives(PDO $pdo,int $assignmentId,int $railroadId,array $ids,array $reserved):void
+function ttAssignmentReplaceLocomotives(PDO $pdo,int $assignmentId,int $railroadId,array $ids,array $reserved,array $snapshots=[]):void
 {
-    $pdo->prepare('DELETE FROM operation_assignment_locomotives WHERE assignment_id=?')->execute([$assignmentId]);$position=1;
-    foreach($ids as$id){if(in_array($id,$reserved,true))throw new RuntimeException('A selected locomotive is reserved by another active assignment.');$stmt=$pdo->prepare("SELECT id FROM equipment WHERE id=? AND railroad_id=? AND active=1 AND equipment_class='Locomotive'");$stmt->execute([$id,$railroadId]);if(!$stmt->fetchColumn())throw new RuntimeException('Invalid locomotive selection.');$pdo->prepare("INSERT INTO operation_assignment_locomotives(assignment_id,equipment_id,position,source) VALUES(?,?,?,'selected')")->execute([$assignmentId,$id,$position++]);}
+    // Current locking reads prevent simultaneous jobs from claiming a member.
+    $equipment=$pdo->prepare("SELECT id FROM equipment WHERE id=? AND railroad_id=? AND active=1 AND equipment_class='Locomotive' FOR UPDATE");
+    $occupied=$pdo->prepare("SELECT al.equipment_id FROM operation_assignment_locomotives al JOIN operation_assignments a ON a.id=al.assignment_id WHERE al.equipment_id=? AND a.railroad_id=? AND a.id<>? AND a.status IN('draft','ready','waiting','in_progress','needs_review') LIMIT 1 FOR UPDATE");
+    $occupiedCars=$pdo->prepare("SELECT ac.equipment_id FROM operation_assignment_starting_cars ac JOIN operation_assignments a ON a.id=ac.assignment_id WHERE ac.equipment_id=? AND a.railroad_id=? AND a.id<>? AND a.status IN('draft','ready','waiting','in_progress','needs_review') LIMIT 1 FOR UPDATE");
+    $group=$pdo->prepare('SELECT m.consist_id FROM locomotive_consist_members m JOIN locomotive_consists c ON c.id=m.consist_id WHERE m.equipment_id=? AND c.railroad_id=? FOR UPDATE');
+    $members=$pdo->prepare('SELECT equipment_id FROM locomotive_consist_members WHERE consist_id=? ORDER BY position FOR UPDATE');
+    foreach($ids as $id){
+        $equipment->execute([$id,$railroadId]); if(!$equipment->fetchColumn())throw new RuntimeException('Invalid locomotive selection.');
+        $occupied->execute([$id,$railroadId,$assignmentId]); if($occupied->fetchColumn())throw new RuntimeException('A selected locomotive is reserved by another active assignment.');
+        $occupiedCars->execute([$id,$railroadId,$assignmentId]); if($occupiedCars->fetchColumn())throw new RuntimeException('A selected locomotive is reserved by another active assignment.');
+        $group->execute([$id,$railroadId]); $groupId=$group->fetchColumn();
+        if($groupId){$members->execute([$groupId]);foreach($members->fetchAll(PDO::FETCH_COLUMN) as $member)if(!in_array((int)$member,$ids,true))throw new RuntimeException('A permanent consist must be assigned together.');}
+    }
+    $pdo->prepare('DELETE FROM operation_assignment_locomotives WHERE assignment_id=?')->execute([$assignmentId]);
+    $insert=$pdo->prepare("INSERT INTO operation_assignment_locomotives(assignment_id,equipment_id,position,source) VALUES(?,?,?,'selected')");
+    $snapshot=$pdo->prepare('INSERT INTO operation_assignment_consist_members(assignment_id,equipment_id,consist_name_snapshot,direction) VALUES(?,?,?,?)');
+    $position=1;
+    foreach($ids as $id){$insert->execute([$assignmentId,$id,$position++]);if(isset($snapshots[$id]))$snapshot->execute([$assignmentId,$id,$snapshots[$id]['name'],$snapshots[$id]['direction']]);}
 }
 
 function ttAssignmentReplaceStartingCars(PDO $pdo,int $assignmentId,int $railroadId,array $data,array $reserved,?int $oldCutId=null):void
