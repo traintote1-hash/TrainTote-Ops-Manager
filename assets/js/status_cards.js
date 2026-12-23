@@ -51,3 +51,46 @@
     selections.forEach(input => input.addEventListener('change', updateSelection));
     updateSelection();
 })();
+
+
+(() => {
+    const page = document.querySelector('.tt-status-page');
+    const table = page && page.querySelector('.status-list-view');
+    const bar = document.getElementById('statusFloatingScroll');
+    if (!page || !table || !bar) return;
+    const spacer = bar.querySelector('.status-floating-scroll-width');
+    let syncing = false;
+
+    function update() {
+        const rect = table.getBoundingClientRect();
+        const left = Math.max(0, rect.left);
+        const right = Math.min(window.innerWidth, rect.right);
+        const visible = page.dataset.displayView !== 'cards' && rect.bottom > 0 &&
+            rect.top < window.innerHeight && right > left &&
+            table.scrollWidth > table.clientWidth + 1;
+        bar.hidden = !visible;
+        if (!visible) return;
+        bar.style.left = left + 'px';
+        bar.style.width = (right - left) + 'px';
+        spacer.style.width = (bar.clientWidth + table.scrollWidth - table.clientWidth) + 'px';
+        bar.scrollLeft = table.scrollLeft;
+    }
+    table.addEventListener('scroll', () => {
+        if (syncing) return;
+        syncing = true; bar.scrollLeft = table.scrollLeft; syncing = false;
+    });
+    bar.addEventListener('scroll', () => {
+        if (syncing) return;
+        syncing = true; table.scrollLeft = bar.scrollLeft; syncing = false;
+    });
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    new MutationObserver(update).observe(page, { attributes: true, attributeFilter: ['data-display-view'] });
+    if (window.ResizeObserver) {
+        const observer = new ResizeObserver(update);
+        observer.observe(table);
+        const content = table.querySelector('table');
+        if (content) observer.observe(content);
+    }
+    update();
+})();
