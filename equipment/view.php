@@ -50,6 +50,13 @@ if (!$equipment) {
     die('Equipment not found.');
 }
 
+$storageBox = null;
+if (!empty($equipment['traintote_box_id'])) {
+    $boxStmt = $pdo->prepare('SELECT id, box_label FROM traintote_boxes WHERE id = ? AND railroad_id = ?');
+    $boxStmt->execute([$equipment['traintote_box_id'], $equipment['railroad_id']]);
+    $storageBox = $boxStmt->fetch(PDO::FETCH_ASSOC);
+}
+
 $previousEquipmentId = null;
 $nextEquipmentId = null;
 
@@ -281,6 +288,12 @@ echo !empty($equipment['current_track'])
 
 <p>
 
+<strong>TrainTote Box:</strong>
+<?php if ($storageBox): ?>
+<a href="../storage/box.php?id=<?= (int)$storageBox['id'] ?>"><?= htmlspecialchars($storageBox['box_label'], ENT_QUOTES, 'UTF-8') ?></a>
+<?php else: ?>Not assigned<?php endif; ?>
+</p>
+<p>
 <strong>Notes:</strong>
 
 <br>
