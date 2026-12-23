@@ -1036,6 +1036,7 @@ MAIN CONTENT
 <th width="40">
     <input type="checkbox" id="selectAll">
 </th>
+<th>Save</th>
 <th>Photo</th>
 <th>
 <a class="sort-link" href="<?= filterUrl(['sort' => 'car', 'dir' => ($sort === 'car' && $dir === 'asc') ? 'desc' : 'asc']) ?>">
@@ -1100,6 +1101,10 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
 
 <td data-status-field="selection">
     <input type="checkbox" name="equipment_ids[]" value="<?= $equipmentId ?>" onclick="event.stopPropagation()">
+</td>
+<td>
+    <button type="button" class="btn btn-sm btn-success status-save-one" data-save-id="<?= $equipmentId ?>" disabled>Save</button>
+    <span class="small d-block" data-message-id="<?= $equipmentId ?>" role="status" aria-live="polite"></span>
 </td>
 
 <td>
@@ -1210,8 +1215,6 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
 
 <td>
     <a href="view.php?id=<?= $equipmentId ?>" class="btn btn-sm btn-outline-secondary">View</a>
-    <button type="button" class="btn btn-sm btn-success status-save-one" data-save-id="<?= $equipmentId ?>" disabled>Save</button>
-    <span class="small" data-message-id="<?= $equipmentId ?>" role="status" aria-live="polite"></span>
 </td>
 
 </tr>
@@ -1220,7 +1223,7 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
 
 <?php if (empty($cars)): ?>
 <tr>
-    <td colspan="11" class="text-center text-muted py-4">No cars match the current filters.</td>
+    <td colspan="12" class="text-center text-muted py-4">No cars match the current filters.</td>
 </tr>
 <?php endif; ?>
 
