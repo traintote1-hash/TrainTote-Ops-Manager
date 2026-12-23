@@ -9,6 +9,7 @@ $primaryNavItems = array(
     array('key' => 'dashboard', 'label' => 'Dashboard', 'href' => tt_nav_ops_href('/dashboard.php', $currentNavHost)),
     array('key' => 'equipment', 'label' => 'Equipment', 'href' => tt_nav_ops_href('/equipment/list.php', $currentNavHost)),
     array('key' => 'car_status', 'label' => 'Car Status', 'href' => tt_nav_ops_href('/equipment/status.php', $currentNavHost)),
+    array('key' => 'boxes', 'label' => 'TrainTote Boxes', 'href' => tt_nav_ops_href('/storage/index.php', $currentNavHost)),
     array('key' => 'industries', 'label' => 'Industries', 'href' => tt_nav_ops_href('/industries/list.php', $currentNavHost)),
     array('key' => 'waybills', 'label' => 'Waybills', 'href' => tt_nav_ops_href('/waybills/list.php', $currentNavHost)),
     array('key' => 'operations', 'label' => 'Operations', 'href' => tt_nav_ops_href('/operations/dashboard.php', $currentNavHost)),

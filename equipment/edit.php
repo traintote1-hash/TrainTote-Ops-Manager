@@ -3,6 +3,7 @@
 session_start();
 
 require_once '../config/database.php';
+require_once '../storage/lib.php';
 
 if (!isset($_SESSION['user_id'])) {
 
@@ -410,6 +411,10 @@ $notes = $_POST['notes']
     ?? $equipment['notes']
     ?? '';
 
+$storageBoxes = ttStorageBoxes($pdo, (int)$equipment['railroad_id']);
+$boxChoice = $_POST['traintote_box_id'] ?? ($equipment['traintote_box_id'] ?? '');
+$storageBoxId = null;
+
 $errors = [];
 
 /*
@@ -419,6 +424,12 @@ $errors = [];
 */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        $storageBoxId = ttStorageChoice($pdo, (int)$equipment['railroad_id'], $boxChoice);
+    } catch (RuntimeException $e) {
+        $errors[] = $e->getMessage();
+    }
+
 
     $reporting_marks = strtoupper(trim($reporting_marks));
 
@@ -556,7 +567,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             dcc_decoder = ?,
 
-            notes = ?
+            notes = ?,
+
+            traintote_box_id = ?
 
         WHERE id = ?
 
@@ -601,6 +614,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dcc_decoder !== '' ? $dcc_decoder : null,
 
             $notes,
+
+            $storageBoxId,
 
             $id
 
@@ -1386,6 +1401,18 @@ class="form-control"><?php echo htmlspecialchars($notes); ?></textarea>
 </div>
 
 </div>
+
+<div class="card mb-4">
+<div class="card-body">
+<label for="traintote-box" class="form-label"><strong>TrainTote Box (storage)</strong></label>
+<select class="form-select" id="traintote-box" name="traintote_box_id">
+<option value="">Not assigned</option>
+<?php foreach ($storageBoxes as $storageBox): ?>
+<option value="<?= (int)$storageBox['id'] ?>" <?= (string)$boxChoice === (string)$storageBox['id'] ? 'selected' : '' ?>><?= ttStorageEscape($storageBox['box_label']) ?></option>
+<?php endforeach; ?>
+</select>
+<div class="form-text">This is separate from the equipment's operating location. <a href="../storage/index.php" target="_blank" rel="noopener">Manage boxes</a> (opens a new tab).</div>
+</div></div>
 
 <!-- ====================================================== -->
 <!-- BOTTOM BUTTONS -->
