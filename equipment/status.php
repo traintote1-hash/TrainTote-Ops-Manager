@@ -1036,7 +1036,7 @@ MAIN CONTENT
 <th width="40">
     <input type="checkbox" id="selectAll">
 </th>
-<th>Save</th>
+<th>Actions</th>
 <th>Photo</th>
 <th>
 <a class="sort-link" href="<?= filterUrl(['sort' => 'car', 'dir' => ($sort === 'car' && $dir === 'asc') ? 'desc' : 'asc']) ?>">
@@ -1078,7 +1078,6 @@ MAIN CONTENT
     Type ▲▼
 </a>
 </th>
-<th></th>
 </tr>
 </thead>
 
@@ -1103,7 +1102,8 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
     <input type="checkbox" name="equipment_ids[]" value="<?= $equipmentId ?>" onclick="event.stopPropagation()">
 </td>
 <td>
-    <button type="button" class="btn btn-sm btn-success status-save-one" data-save-id="<?= $equipmentId ?>" disabled>Save</button>
+    <a href="view.php?id=<?= $equipmentId ?>" class="btn btn-sm btn-outline-secondary d-block mb-1">View</a>
+    <button type="button" class="btn btn-sm btn-success status-save-one d-block" data-save-id="<?= $equipmentId ?>" disabled>Save</button>
     <span class="small d-block" data-message-id="<?= $equipmentId ?>" role="status" aria-live="polite"></span>
 </td>
 
@@ -1213,17 +1213,13 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
     <?php endif; ?>
 </td>
 
-<td>
-    <a href="view.php?id=<?= $equipmentId ?>" class="btn btn-sm btn-outline-secondary">View</a>
-</td>
-
 </tr>
 
 <?php endforeach; ?>
 
 <?php if (empty($cars)): ?>
 <tr>
-    <td colspan="12" class="text-center text-muted py-4">No cars match the current filters.</td>
+    <td colspan="11" class="text-center text-muted py-4">No cars match the current filters.</td>
 </tr>
 <?php endif; ?>
 
@@ -1231,6 +1227,10 @@ $customServiceVisible = $currentService !== '' && !$matchedService;
 
 </table>
 
+</div>
+
+<div class="status-floating-scroll" id="statusFloatingScroll" role="region" aria-label="Scroll car status table horizontally" tabindex="0" hidden>
+    <div class="status-floating-scroll-width"></div>
 </div>
 
 <div class="status-card-view" aria-live="polite">
