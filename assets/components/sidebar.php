@@ -41,6 +41,8 @@ if (
     || strpos($currentOperationsPage, '/operations/prepared_cut.php') !== false
 ) {
     $operationsNavItem = 'prepared_cuts';
+} elseif (strpos($currentOperationsPage, '/operations/consists.php') !== false) {
+    $operationsNavItem = 'consists';
 } elseif (strpos($currentOperationsPage, '/jobs/') !== false) {
     $operationsNavItem = 'job_titles';
 }
@@ -144,6 +146,11 @@ if (!function_exists('ttOperationsNavActive')) {
         Prepared Cuts
         </a>
         <?php endif; ?>
+
+        <?php if ($operationsOwner): ?><a
+        class="<?= ttOperationsNavActive('consists', $operationsNavItem); ?>"
+        <?= $operationsNavItem === 'consists' ? 'aria-current="page"' : ''; ?>
+        href="/operations/consists.php">Permanent Consists</a><?php endif; ?>
 
         <a
         class="<?= ttOperationsNavActive('job_titles', $operationsNavItem); ?>"
