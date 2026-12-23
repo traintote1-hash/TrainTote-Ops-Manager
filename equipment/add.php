@@ -3,6 +3,7 @@
 session_start();
 
 require_once '../config/database.php';
+require_once '../storage/lib.php';
 require_once 'photo_service.php';
 require_once '../includes/plan_access.php';
 
@@ -663,6 +664,10 @@ $notes =
 
     ?? '';
 
+$storageBoxes = ttStorageBoxes($pdo, (int)$railroad['id']);
+$boxChoice = $_POST['traintote_box_id'] ?? '';
+$storageBoxId = null;
+
 $errors = [];
 $safeAiPhoto = ttEquipmentPhotoSafeFilename((string)$aiPhoto);
 $aiPhotoAvailable = $safeAiPhoto !== ''
@@ -678,6 +683,12 @@ if ($aiPhoto !== '' && !$aiPhotoAvailable && $_SERVER['REQUEST_METHOD'] !== 'POS
 */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        $storageBoxId = ttStorageChoice($pdo, (int)$railroad['id'], $boxChoice);
+    } catch (RuntimeException $e) {
+        $errors[] = $e->getMessage();
+    }
+
     try {
         ttPlanRequireRoom($pdo, (int)$_SESSION['user_id'], (int)$railroad['id'], 'equipment');
     } catch (RuntimeException $e) {
@@ -1054,7 +1065,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             photo_filename,
 
-            notes
+            notes,
+
+            traintote_box_id
 
         )
 
@@ -1062,7 +1075,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             ?,?,?,?,?,?,
             ?,?,?,?,?,?,
-            ?,?,?,?,?,?,?,?,?
+            ?,?,?,?,?,?,?,?,?,?
 
         )
 
@@ -1110,7 +1123,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $storedPhoto['filename'] ?? null,
 
-            $notes
+            $notes,
+
+            $storageBoxId
 
         ]);
 
@@ -2033,6 +2048,18 @@ class="form-control"><?php echo htmlspecialchars($notes); ?></textarea>
 </div>
 
 </div>
+
+<div class="card mb-4">
+<div class="card-body">
+<label for="traintote-box" class="form-label"><strong>TrainTote Box (storage)</strong></label>
+<select class="form-select" id="traintote-box" name="traintote_box_id">
+<option value="">Not assigned</option>
+<?php foreach ($storageBoxes as $storageBox): ?>
+<option value="<?= (int)$storageBox['id'] ?>" <?= (string)$boxChoice === (string)$storageBox['id'] ? 'selected' : '' ?>><?= ttStorageEscape($storageBox['box_label']) ?></option>
+<?php endforeach; ?>
+</select>
+<div class="form-text">This is separate from the equipment's operating location. <a href="../storage/index.php" target="_blank" rel="noopener">Manage boxes</a> (opens a new tab).</div>
+</div></div>
 
 <!-- ====================================================== -->
 <!-- BUTTONS -->
